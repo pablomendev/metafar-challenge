@@ -1,0 +1,863 @@
+{
+  "info": {
+    "name": "ATM API — Metafar Challenge",
+    "description": "Colección de ejemplos para la API REST de cajero automático. Cubre los cuatro endpoints y los principales flujos de error.\n\n**Credenciales de prueba (seed data)**\n- Tarjeta activa: `4111111111111111` / PIN `1234`\n- Tarjeta bloqueada: `5500005555555559` (sin PIN disponible)\n\n**Uso rápido**\n1. Ejecutar *Login exitoso* — el token se guarda automáticamente en la variable de colección `token`.\n2. Los demás requests lo usan sin configuración extra.",
+    "_postman_id": "atm-api-metafar-challenge",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000",
+      "type": "string",
+      "description": "URL base de la API. Cambiar si se expone en otro puerto."
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string",
+      "description": "JWT Bearer — se completa automáticamente al ejecutar el request de login exitoso."
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "description": "Verificación de disponibilidad de la API y conectividad con SQL Server.",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Devuelve `Healthy` si la API y la base de datos SQL Server están disponibles."
+          },
+          "response": [
+            {
+              "name": "200 OK — servicio disponible",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                { "key": "Content-Type", "value": "text/plain" }
+              ],
+              "body": "Healthy",
+              "_postman_previewlanguage": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth — Login",
+      "description": "Autenticación con número de tarjeta y PIN. Devuelve un JWT válido.\n\nEl token se guarda automáticamente en la variable `token` de la colección al ejecutar el request de login exitoso.",
+      "item": [
+        {
+          "name": "Login exitoso",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const json = pm.response.json();",
+                  "    pm.collectionVariables.set('token', json.token);",
+                  "    pm.test('Token guardado en variable de colección', () => {",
+                  "        pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "    });",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4111111111111111\",\n  \"pin\": \"1234\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "description": "Tarjeta activa con PIN correcto. Retorna 200 con JWT. El script de test guarda el token en `{{token}}` para el resto de la colección."
+          },
+          "response": [
+            {
+              "name": "200 OK — token emitido",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJjYXJkTnVtYmVyIjoiNDExMTExMTExMTExMTExMSIsImp0aSI6IjEyMzQ1NiIsImV4cCI6MTc0MDc5NjAwMH0.example\"\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "Error — tarjeta no encontrada",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"9999999999999999\",\n  \"pin\": \"0000\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "description": "Número de tarjeta inexistente en la base de datos. Retorna 404."
+          },
+          "response": [
+            {
+              "name": "404 Not Found — Atm.CardNotFound",
+              "status": "Not Found",
+              "code": 404,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"errorCode\": \"Atm.CardNotFound\",\n  \"message\": \"Tarjeta no encontrada.\"\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "Error — tarjeta bloqueada",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"5500005555555559\",\n  \"pin\": \"0000\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "description": "Tarjeta bloqueada por 4 intentos fallidos previos (seed data). Retorna 403 sin importar el PIN."
+          },
+          "response": [
+            {
+              "name": "403 Forbidden — Atm.CardBlocked",
+              "status": "Forbidden",
+              "code": 403,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"errorCode\": \"Atm.CardBlocked\",\n  \"message\": \"La tarjeta está bloqueada.\"\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "Error — PIN incorrecto",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4111111111111111\",\n  \"pin\": \"9999\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "description": "PIN incorrecto sobre tarjeta activa. Incrementa el contador de intentos fallidos. Al 4.° intento consecutivo la tarjeta queda bloqueada."
+          },
+          "response": [
+            {
+              "name": "401 Unauthorized — Atm.InvalidPin",
+              "status": "Unauthorized",
+              "code": 401,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"errorCode\": \"Atm.InvalidPin\",\n  \"message\": \"PIN incorrecto.\"\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "Error — validación (campos vacíos)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"\",\n  \"pin\": \"\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "description": "Validación del factory method rechaza la petición antes de llegar al handler."
+          },
+          "response": [
+            {
+              "name": "400 Bad Request — validación",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"errorCode\": \"Atm.ValidationError\",\n  \"message\": \"'Card Number' no puede estar vacío.\"\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Account — Saldo",
+      "description": "Consulta el saldo de la cuenta asociada al JWT. Requiere haber ejecutado el login primero.",
+      "item": [
+        {
+          "name": "Consultar saldo",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/account/balance",
+              "host": ["{{baseUrl}}"],
+              "path": ["account", "balance"]
+            },
+            "description": "Devuelve nombre del titular, número de cuenta, saldo actual y fecha del último retiro.\n\nNo está cacheado (siempre consulta la BD)."
+          },
+          "response": [
+            {
+              "name": "200 OK — saldo de la cuenta",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"userName\": \"Pablo Mendez\",\n  \"accountNumber\": 1000000001,\n  \"balance\": 5000.00,\n  \"lastWithdrawalDate\": null\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "Error — sin token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/account/balance",
+              "host": ["{{baseUrl}}"],
+              "path": ["account", "balance"]
+            },
+            "description": "Request sin header Authorization. El middleware JWT retorna 401."
+          },
+          "response": [
+            {
+              "name": "401 Unauthorized — token ausente",
+              "status": "Unauthorized",
+              "code": 401,
+              "header": [],
+              "body": "",
+              "_postman_previewlanguage": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Account — Retiro",
+      "description": "Extrae dinero de la cuenta. Requiere JWT. Usa `rowversion` para concurrencia optimista.",
+      "item": [
+        {
+          "name": "Retiro exitoso",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 500.00\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/account/withdraw",
+              "host": ["{{baseUrl}}"],
+              "path": ["account", "withdraw"]
+            },
+            "description": "Extrae $500 de la cuenta. Registra la transacción, actualiza `LastWithdrawalDate` e invalida el caché de operaciones."
+          },
+          "response": [
+            {
+              "name": "200 OK — retiro procesado",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"accountNumber\": 1000000001,\n  \"amount\": 500.00,\n  \"newBalance\": 4500.00,\n  \"timestamp\": \"2026-02-28T14:30:00Z\"\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "Error — saldo insuficiente",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 999999.00\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/account/withdraw",
+              "host": ["{{baseUrl}}"],
+              "path": ["account", "withdraw"]
+            },
+            "description": "Monto superior al saldo disponible. Retorna 400."
+          },
+          "response": [
+            {
+              "name": "400 Bad Request — Atm.InsufficientFunds",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"errorCode\": \"Atm.InsufficientFunds\",\n  \"message\": \"Saldo insuficiente.\"\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "Error — monto inválido (cero)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/account/withdraw",
+              "host": ["{{baseUrl}}"],
+              "path": ["account", "withdraw"]
+            },
+            "description": "El monto debe ser > 0. Validación del factory method retorna 400."
+          },
+          "response": [
+            {
+              "name": "400 Bad Request — Atm.InvalidAmount",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"errorCode\": \"Atm.InvalidAmount\",\n  \"message\": \"El monto debe ser mayor a cero.\"\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "Error — monto inválido (negativo)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": -100\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/account/withdraw",
+              "host": ["{{baseUrl}}"],
+              "path": ["account", "withdraw"]
+            },
+            "description": "Monto negativo — rechazado por el factory method antes de llegar al handler."
+          },
+          "response": [
+            {
+              "name": "400 Bad Request — Atm.InvalidAmount",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"errorCode\": \"Atm.InvalidAmount\",\n  \"message\": \"El monto debe ser mayor a cero.\"\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Account — Operaciones",
+      "description": "Historial paginado de transacciones. Soporta filtro opcional por número de tarjeta. La respuesta se cachea 60 s y se invalida al realizar un retiro.",
+      "item": [
+        {
+          "name": "Operaciones — página 1 (sin filtro)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/account/operations?page=1&pageSize=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["account", "operations"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "10" }
+              ]
+            },
+            "description": "Devuelve las primeras 10 operaciones de la cuenta (todas las tarjetas). El seed tiene 15 transacciones, por lo que `hasNext: true`."
+          },
+          "response": [
+            {
+              "name": "200 OK — primera página",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"data\": [\n    { \"amount\": 750.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-16T10:00:00Z\" },\n    { \"amount\": 700.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-15T10:00:00Z\" },\n    { \"amount\": 650.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-14T10:00:00Z\" },\n    { \"amount\": 600.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-13T10:00:00Z\" },\n    { \"amount\": 550.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-12T10:00:00Z\" },\n    { \"amount\": 500.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-11T10:00:00Z\" },\n    { \"amount\": 450.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-10T10:00:00Z\" },\n    { \"amount\": 400.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-09T10:00:00Z\" },\n    { \"amount\": 350.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-08T10:00:00Z\" },\n    { \"amount\": 300.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-07T10:00:00Z\" }\n  ],\n  \"page\": 1,\n  \"pageSize\": 10,\n  \"totalCount\": 15,\n  \"hasNext\": true\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "Operaciones — página 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/account/operations?page=2&pageSize=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["account", "operations"],
+              "query": [
+                { "key": "page", "value": "2" },
+                { "key": "pageSize", "value": "10" }
+              ]
+            },
+            "description": "Segunda página — devuelve los 5 registros restantes del seed. `hasNext: false`."
+          },
+          "response": [
+            {
+              "name": "200 OK — segunda página (última)",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"data\": [\n    { \"amount\": 250.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-06T10:00:00Z\" },\n    { \"amount\": 200.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-05T10:00:00Z\" },\n    { \"amount\": 150.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-04T10:00:00Z\" },\n    { \"amount\": 100.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-03T10:00:00Z\" },\n    { \"amount\": 50.00,  \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-02T10:00:00Z\" }\n  ],\n  \"page\": 2,\n  \"pageSize\": 10,\n  \"totalCount\": 15,\n  \"hasNext\": false\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "Operaciones — filtrado por tarjeta",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/account/operations?page=1&pageSize=10&cardNumber=4111111111111111",
+              "host": ["{{baseUrl}}"],
+              "path": ["account", "operations"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "10" },
+                { "key": "cardNumber", "value": "4111111111111111" }
+              ]
+            },
+            "description": "Devuelve solo las operaciones realizadas con la tarjeta `4111111111111111`. Útil para auditoría por tarjeta en cuentas con múltiples tarjetas."
+          },
+          "response": [
+            {
+              "name": "200 OK — operaciones de la tarjeta",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                { "key": "Content-Type", "value": "application/json" }
+              ],
+              "body": "{\n  \"data\": [\n    { \"amount\": 750.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-16T10:00:00Z\" },\n    { \"amount\": 700.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-15T10:00:00Z\" },\n    { \"amount\": 650.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-14T10:00:00Z\" },\n    { \"amount\": 600.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-13T10:00:00Z\" },\n    { \"amount\": 550.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-12T10:00:00Z\" },\n    { \"amount\": 500.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-11T10:00:00Z\" },\n    { \"amount\": 450.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-10T10:00:00Z\" },\n    { \"amount\": 400.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-09T10:00:00Z\" },\n    { \"amount\": 350.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-08T10:00:00Z\" },\n    { \"amount\": 300.00, \"type\": \"Withdrawal\", \"timestamp\": \"2026-01-07T10:00:00Z\" }\n  ],\n  \"page\": 1,\n  \"pageSize\": 10,\n  \"totalCount\": 15,\n  \"hasNext\": true\n}",
+              "_postman_previewlanguage": "json"
+            }
+          ]
+        },
+        {
+          "name": "Operaciones — pageSize máximo (100)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/account/operations?page=1&pageSize=100",
+              "host": ["{{baseUrl}}"],
+              "path": ["account", "operations"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "100" }
+              ]
+            },
+            "description": "pageSize máximo permitido = 100. Devuelve todas las operaciones del seed en una sola página."
+          },
+          "response": []
+        },
+        {
+          "name": "Error — sin token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/account/operations",
+              "host": ["{{baseUrl}}"],
+              "path": ["account", "operations"]
+            },
+            "description": "Sin header Authorization. Retorna 401."
+          },
+          "response": [
+            {
+              "name": "401 Unauthorized",
+              "status": "Unauthorized",
+              "code": 401,
+              "header": [],
+              "body": "",
+              "_postman_previewlanguage": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Flujos completos",
+      "description": "Secuencias de requests que ilustran casos de uso end-to-end. Ejecutar en orden dentro de cada carpeta.",
+      "item": [
+        {
+          "name": "Flujo 1 — Login y consulta de saldo",
+          "description": "1. Login con tarjeta activa → obtiene JWT.\n2. Consulta saldo → usa el JWT guardado.",
+          "item": [
+            {
+              "name": "1. Login",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "if (pm.response.code === 200) {",
+                      "    pm.collectionVariables.set('token', pm.response.json().token);",
+                      "}"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cardNumber\": \"4111111111111111\",\n  \"pin\": \"1234\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["auth", "login"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "2. Consultar saldo",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{token}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/account/balance",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["account", "balance"]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Flujo 2 — Retiro y verificación",
+          "description": "1. Login.\n2. Consulta saldo inicial.\n3. Realiza retiro.\n4. Consulta saldo final (debe haber disminuido).\n5. Verifica que el retiro aparece en el historial.",
+          "item": [
+            {
+              "name": "1. Login",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "if (pm.response.code === 200) {",
+                      "    pm.collectionVariables.set('token', pm.response.json().token);",
+                      "}"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cardNumber\": \"4111111111111111\",\n  \"pin\": \"1234\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["auth", "login"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "2. Saldo antes del retiro",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{token}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/account/balance",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["account", "balance"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "3. Realizar retiro ($200)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{token}}" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"amount\": 200.00\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/account/withdraw",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["account", "withdraw"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "4. Saldo después del retiro",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{token}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/account/balance",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["account", "balance"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "5. Verificar retiro en historial",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{token}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/account/operations?page=1&pageSize=10",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["account", "operations"],
+                  "query": [
+                    { "key": "page", "value": "1" },
+                    { "key": "pageSize", "value": "10" }
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Flujo 3 — Bloqueo de tarjeta por intentos fallidos",
+          "description": "Demuestra el bloqueo progresivo: 4 intentos con PIN incorrecto bloquean la tarjeta.\n\n⚠️  Este flujo modifica el estado de la tarjeta en la BD. Requiere reset de seed data para repetirlo.",
+          "item": [
+            {
+              "name": "Intento 1 — PIN incorrecto (401)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cardNumber\": \"4111111111111111\",\n  \"pin\": \"0000\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["auth", "login"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Intento 2 — PIN incorrecto (401)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cardNumber\": \"4111111111111111\",\n  \"pin\": \"0000\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["auth", "login"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Intento 3 — PIN incorrecto (401)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cardNumber\": \"4111111111111111\",\n  \"pin\": \"0000\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["auth", "login"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Intento 4 — tarjeta bloqueada (403)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cardNumber\": \"4111111111111111\",\n  \"pin\": \"0000\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["auth", "login"]
+                },
+                "description": "En el 4.° intento fallido la tarjeta queda bloqueada y retorna 403 `Atm.CardBlocked`."
+              },
+              "response": [
+                {
+                  "name": "403 Forbidden — tarjeta bloqueada en el 4.° intento",
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    { "key": "Content-Type", "value": "application/json" }
+                  ],
+                  "body": "{\n  \"errorCode\": \"Atm.CardBlocked\",\n  \"message\": \"La tarjeta ha sido bloqueada tras múltiples intentos fallidos.\"\n}",
+                  "_postman_previewlanguage": "json"
+                }
+              ]
+            },
+            {
+              "name": "Reintento con PIN correcto — sigue bloqueada (403)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"cardNumber\": \"4111111111111111\",\n  \"pin\": \"1234\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["auth", "login"]
+                },
+                "description": "Incluso con el PIN correcto, la tarjeta bloqueada retorna 403. El bloqueo es permanente hasta intervención manual."
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

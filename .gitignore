@@ -1,0 +1,44 @@
+## .NET
+bin/
+obj/
+publish/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+## IDE
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+
+## Build results
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+build/
+bld/
+
+## NuGet
+*.nupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+
+## Test results
+[Tt]est[Rr]esult*/
+coverage*/
+*.coverage
+*.coveragexml
+
+## Environment
+.env
+*.pfx
+
+## OS
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
